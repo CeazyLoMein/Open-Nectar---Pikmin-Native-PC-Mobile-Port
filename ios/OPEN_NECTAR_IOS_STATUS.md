@@ -1,3 +1,13 @@
+## LiveContainer launch repair, December 7, 2026
+
+USB confirmed neither guest had active assets/art, so the staged directories were moved into the verified guest folders and sample hashes compared. P2 settings and saves were preserved. P1 had no settings, so a short comment-only config was added to skip the fresh test profile append. Both games still crashed at later startup stages. The matching binary UUIDs and symbols locate P1's second invalid free in the optional P2 model import filesystem path and P2's in the touch-art loader after the original font failure had cleared. Raw reports and reversible asset move receipt are under work/livecontainer-pikmin-launch-20261207.
+
+Build marker [ios-livecontainer] selects the experimental opt-in CMake option on iOS for both games. P1 ordinary allocations retain zero initialization but return native heap pointers directly. Its delete path checks native allocation ownership before releasing a block, so explicit game arena allocations keep their usual lifetime. P2 uses the existing native allocation scope around touch drawing, including art loading. Ordinary builds retain the existing allocator policy. P1 uses the standard campaign variant in this run. No existing phone packages or save folders were replaced.
+
+A Windows source-extraction check compiled and exercised nonnull zero-size allocation, zero initialization, release by standard free, guarded arena-pointer handling with a stubbed ownership query, and nested P2 allocation scopes. The Apple runtime path and both game launches still require validation. For the next step verify both unsigned artifacts, confirm update preserves existing LiveContainer guest data bindings, and launch each independently. Park co-op.
+
+---
+
 ## iPhone107 retry submitted; reuse PC22
 
 Source 3b1d83ecff9779c38b01a43ce5217b426b298947, iPhone107/run42306246349 IN PROGRESS at submission check. PC22/run42301993810 remains successful, package verification pending. Windows23/run42306245926 was a skipped workflow, not another game compilation. Actual generated source identity stayed bcf977aa0ec23d2d2ffb334f1d7cedb2d8c0b19ac8b9b2a5d70985e00fbcc670; verify it in both packages. Source repair changes only standalone command test. No app/phone changes. Next inspect107 after user completion, verify PC22/iPhone107 packages and test matching pair. No CI idle polling. Replace106 with107 in next hardware checklist.

@@ -18,6 +18,9 @@
 #include <limits>
 #include <mutex>
 #include <new>
+#if defined(NECTAR_IOS_LIVECONTAINER)
+#include <malloc/malloc.h>
+#endif
 #ifndef _WIN32
 #include <sys/mman.h>
 #endif
@@ -35,6 +38,28 @@ DEFINE_ERROR(4)
 DEFINE_PRINT("sysNew");
 
 #if defined(PIKI_PC_PORT)
+#if defined(NECTAR_IOS_LIVECONTAINER)
+// The guest is loaded as a dylib. Native C++ can release storage allocated
+// by this image without calling this image's replacement operator delete.
+// Return an actual process-heap pointer while preserving zero initialization.
+void* piki_pc_alloc(size_t size)
+{
+    for (;;) {
+        if (void* block = std::calloc(1, size ? size : 1)) return block;
+        const std::new_handler handler = std::get_new_handler();
+        if (!handler) throw std::bad_alloc();
+        handler();
+    }
+}
+
+void piki_pc_free(void* ptr)
+{
+    // Explicit game-arena allocations retain their arena-owned lifetime.
+    if (ptr && malloc_size(ptr) != 0) std::free(ptr);
+}
+
+void piki_pc_dump_alloc_stats() { }
+#else
 // Tracks allocations made through the PC operator new so delete can match
 // them. The fixed bucket table and intrusive headers never allocate through
 // operator new, avoiding recursion during boot and static initialisation.
@@ -242,6 +267,7 @@ void piki_pc_free(void* ptr)
 	}
 	sUnknownFrees++;
 }
+#endif
 
 void* operator new(size_t size)
 {

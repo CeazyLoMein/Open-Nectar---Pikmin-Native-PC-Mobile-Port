@@ -1,4 +1,7 @@
 #include "pc_touch.h"
+#if defined(NECTAR_IOS_LIVECONTAINER)
+#include "../pc_host_alloc.h"
+#endif
 #include "../pc_mobile_layout.h"
 #if PIKI_P2_HOST
 // Pikmin 2 aún no tiene modo foto: su botón no aparece (button_modded_off) y
@@ -1298,6 +1301,11 @@ void pc_touch_init(void) { }
 // ── Dibujo ───────────────────────────────────────────────────────────────────
 void pc_touch_draw(void)
 {
+#if defined(NECTAR_IOS_LIVECONTAINER)
+    // Touch art uses native strings and containers on the game thread.
+    // Native libc++ can release their buffers through the process allocator.
+    const PcNativeHostAllocScope hostAllocation;
+#endif
 	++sTouchFrame;
 	// Los paneles por los que ningún menú pregunta ya se dejan de seguir.
 	sTrackedPanes.erase(std::remove_if(sTrackedPanes.begin(), sTrackedPanes.end(),

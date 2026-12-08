@@ -116,6 +116,15 @@ elseif(NECTAR_IOS_GAME STREQUAL "pikmin2")
     target_link_libraries(${NECTAR_GAME_TARGET} PRIVATE "-framework UniformTypeIdentifiers")
 endif()
 
+option(NECTAR_IOS_LIVECONTAINER "Use compatible allocator boundaries for LiveContainer guests" OFF)
+if(NECTAR_IOS_LIVECONTAINER)
+    if(NECTAR_IOS_GAME STREQUAL "pikmin1")
+        target_compile_definitions(pikmin_legacy PRIVATE NECTAR_IOS_LIVECONTAINER=1)
+    else()
+        target_compile_definitions(${NECTAR_GAME_TARGET} PRIVATE NECTAR_IOS_LIVECONTAINER=1)
+    endif()
+endif()
+
 if(NOT NECTAR_IOS_VARIANT STREQUAL "standard")
     # Test code is absent from ordinary P1 and every P2 build.
     target_compile_definitions(nectar_ios_storage PRIVATE NECTAR_P1_SOLO_TEST=1)

@@ -69,6 +69,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       GAME: ${{ matrix.game }}
+      IOS_LIVECONTAINER: ${{ contains(github.event.head_commit.message, '[ios-livecontainer]') && 'ON' || 'OFF' }}
       IOS_VARIANT: ${{ matrix.game == 'pikmin1' && (contains(github.event.head_commit.message, '[ios-p1-update]') && 'solo-update' || contains(github.event.head_commit.message, '[ios-p1-test]') && 'solo-test') || 'standard' }}
     steps:
       - uses: actions/checkout@v4
@@ -469,6 +470,7 @@ jobs:
             -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
             -DNECTAR_IOS_GAME="$GAME"
             -DNECTAR_IOS_VARIANT="$IOS_VARIANT"
+            -DNECTAR_IOS_LIVECONTAINER="$IOS_LIVECONTAINER"
             -DCMAKE_CXX_FLAGS="-ferror-limit=80")
           if [ "$GAME" = pikmin1 ]; then
             PREFIX="$HOME/.cache/open-nectar/netplay-deps/install/ios-arm64"
