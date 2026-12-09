@@ -24,21 +24,21 @@ def command(*args):
     return result.stdout.strip()
 
 
-def select_device(devices):
+def select_device(devices, runtime_major=27):
     choices = []
     for runtime, items in devices.items():
         version = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
         if not version:
             continue
         numbers = tuple(map(int, version[1].split('-')))
-        if numbers[0] != 27:
+        if numbers[0] != runtime_major:
             continue
         for device in items:
             if device.get('isAvailable') and device['name'].startswith('iPhone'):
                 choices.append((numbers, device['state'] == 'Booted', runtime, device))
-    assert choices, 'No available iOS27 iPhone simulator; cannot claim a runtime pass'
-    # Exercise the newest installed runtime, including 27.1, rather than whichever
-    # older runtime happens to appear first. Boot state only breaks version ties.
+    assert choices, f'No available iOS{runtime_major} iPhone simulator; cannot claim a runtime pass'
+    # Exercise the newest installed runtime in the requested major version.
+    # Boot state only breaks version ties.
     _, _, runtime, device = max(choices, key=lambda row: (row[0], row[1]))
     return runtime, device
 
@@ -113,7 +113,7 @@ def collect_diagnostics(udid, output, since, report_path, roots=None):
     (output / 'diagnostic-collection.json').write_text(json.dumps({'errors': failures}, indent=2))
 
 
-def run_probe(app, output, execute=command):
+def run_probe(app, output, execute=command, *, runtime_major=27):
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     since = time.time()
@@ -127,7 +127,7 @@ def run_probe(app, output, execute=command):
     (output / 'scene-smoke-bundle-info.json').write_text(json.dumps(info, indent=2))
     devices = json.loads(execute('xcrun', 'simctl', 'list', 'devices', 'available', '--json'))['devices']
     (output / 'simulator-inventory.json').write_text(json.dumps(devices, indent=2))
-    runtime, device = select_device(devices)
+    runtime, device = select_device(devices, runtime_major)
     # Only operate on a simulator created for this probe, never the image's
     # preconfigured device. Keep the same newest runtime/device type coverage.
     borrowed = {item['udid'].lower() for items in devices.values() for item in items}
@@ -222,10 +222,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--build-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--runtime-major', type=int, choices=(26, 27), default=27)
     args = parser.parse_args()
     apps = list(args.build_root.rglob('NectarSceneSmoke.app'))
     assert len(apps) == 1, apps
-    run_probe(apps[0], args.output)
+    run_probe(apps[0], args.output, runtime_major=args.runtime_major)
 
 
 if __name__ == '__main__':

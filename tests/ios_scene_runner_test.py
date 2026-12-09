@@ -45,6 +45,15 @@ class RunnerTests(TestCase):
         with self.assertRaisesRegex(AssertionError, 'No available iOS27'):
             runner.select_device(inventory)
 
+    def test_explicit_ios26_runtime_ignores_available_ios27_devices(self):
+        inventory = devices()
+        inventory['com.apple.CoreSimulator.SimRuntime.iOS-26-5'] = [
+            {'name': 'iPhone 17', 'udid': 'fallback', 'isAvailable': True, 'state': 'Shutdown'}
+        ]
+        runtime, device = runner.select_device(inventory, runtime_major=26)
+        self.assertTrue(runtime.endswith('26-5'))
+        self.assertEqual(device['udid'], 'fallback')
+
     def test_explicit_native_error_keeps_phase(self):
         report = self.root / 'report.json'
         report.write_text(json.dumps({'phase': 'before-sdl-init', 'error': 'Native exception'}))
