@@ -110,6 +110,7 @@ void pc_touch_draw(void);
 
 /** Carga el arte (una vez, con contexto GL activo). */
 void pc_touch_init(void);
+void pc_touch_cancel_interrupted_input(void);
 
 #ifdef __cplusplus
 }

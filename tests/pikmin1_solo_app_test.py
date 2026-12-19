@@ -1,5 +1,6 @@
 """Exercise the actual CMake metadata and bundle verifier without an Apple SDK."""
 import argparse
+import os
 import importlib.util
 from pathlib import Path
 import plistlib
@@ -33,6 +34,8 @@ configure_file("{(ROOT/'ios/Info.plist.in').as_posix()}" "{(target/'Info.plist')
 ''')
             subprocess.run([args.cmake,'-P',str(script)],check=True)
             info = module.validate(target/'Info.plist',game,variant=variant)
+            expected_build = os.environ.get('GITHUB_RUN_NUMBER', '1')
+            assert info['CFBundleVersion'] == expected_build
             identities.add(info['CFBundleIdentifier'])
             assert info['UIFileSharingEnabled'] and 'com.apple.security.application-groups' not in info
             try:

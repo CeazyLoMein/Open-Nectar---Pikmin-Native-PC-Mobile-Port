@@ -65,9 +65,13 @@ struct DemoEventMgr{void finishOnionBootAfterSkip(Creature*);};
 '''
 # Older revisions have no method: retain this negative-control boundary explicitly.
 try:
-    cpp += method('src/plugPikiKando/demoEvent.cpp', 'void DemoEventMgr::finishOnionBootAfterSkip(')
+    recovery = method('src/plugPikiKando/demoEvent.cpp', 'void DemoEventMgr::finishOnionBootAfterSkip(')
 except ValueError:
     cpp += 'void DemoEventMgr::finishOnionBootAfterSkip(Creature*){}\n'
+else:
+    if 'pc_onion_skip_needs_first_seed(' in recovery:
+        cpp += method('pc_port/pc_onion_skip.h', 'inline bool pc_onion_skip_needs_first_seed(')
+    cpp += recovery
 cpp += r'''
 void test(){DemoEventMgr mgr;Creature other;GoalItem g;g.mObjType=OBJTYPE_Goal;g.state=GoalAI::GOAL_BootInit;
  mgr.finishOnionBootAfterSkip(nullptr);mgr.finishOnionBootAfterSkip(&other);mgr.finishOnionBootAfterSkip(&g);

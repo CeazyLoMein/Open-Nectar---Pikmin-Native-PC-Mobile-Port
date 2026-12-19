@@ -3110,3 +3110,9 @@ RTSS Windows approval completed; P1-only profile installed, API readback OSD1/de
 - Exact resumption: read current Exact Resume State and this report; confirm user installed90 (PC5 already installed), obtain both-role test results; collect fresh reports if a fault remains. Never automate input into a running game. Do not replace working apps/assets/saves unnecessarily.
 
 **END PROGRESS REPORT**
+
+## LiveContainer 109 verified baseline and single-player follow-up
+
+Both 109 binaries launched in their original data containers after replacing the older P1 107 and P2 52 application bundles. Staging IPAs in Files alone does not install them. Check executable UUIDs after any update. Both game asset trees and touch art matched the local source inventory by path and size. Existing P1/2 save locations remain unchanged. P1 is now the standard campaign variant. The camera is intentionally held until the first Onion activates in the opening tutorial.
+
+The next paired iOS change keeps the LiveContainer allocation settings. It incorporates the applicable parts of upstream 1f4651f2, 62ba186e, 229f6fac, 78f4e6df, cef7102e, 32191162, 7e11bf72, c64dca6e and a0985ba9. Both games now guard DVD reads, silence iOS output when inactive and cancel interrupted touch input. P1 checks committed FPS changes in solo gameplay. iOS CI uses its run number for CFBundleVersion. Verify the physical phones for audio after Home and return, FPS changes without relaunch and save/reload before treating these as validated in play. Keep 109 as fallback.

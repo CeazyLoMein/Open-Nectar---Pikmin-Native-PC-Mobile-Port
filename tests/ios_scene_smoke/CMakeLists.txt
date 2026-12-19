@@ -16,6 +16,7 @@ target_link_libraries(NectarSceneSmoke PRIVATE SDL2-static "-framework UIKit" "-
 set(NECTAR_IOS_BUNDLE_ID "org.opennectar.tests.scene")
 set(NECTAR_IOS_LABEL "Nectar Scene Smoke")
 set(NECTAR_IOS_EXECUTABLE "NectarSceneSmoke")
+set(NECTAR_IOS_BUILD_NUMBER "1")
 configure_file("${NECTAR_ROOT}/ios/Info.plist.in" "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
 set_target_properties(NectarSceneSmoke PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist"

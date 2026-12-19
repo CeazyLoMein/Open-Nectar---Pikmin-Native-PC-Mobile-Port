@@ -1205,6 +1205,16 @@ bool pc_touch_take_game_menu_tap(float* x, float* y)
 void pc_touch_queue_game_button(u16 button) { sQueuedGameButtons |= button; }
 
 void pc_touch_init(void) { }
+// A call or Home swipe can consume the final finger-up event.
+void pc_touch_cancel_interrupted_input(void)
+{
+#if defined(__IPHONEOS__)
+    cancel_geometry_touches();
+    sColorTaps = 0;
+    sSettingsRequested = sLayoutRequested = false;
+    sRecallRequestFrames = 0;
+#endif
+}
 
 // ── Dibujo ───────────────────────────────────────────────────────────────────
 void pc_touch_draw(void)

@@ -72,14 +72,21 @@ struct Flow {Movie movie;Movie*mMoviePlayer=&movie;Clock mWorldClock;Interface i
  bool mIsUIOverlayActive=false,mIsTutorialTextActive=false,mPauseAll=false;unsigned mDemoFlags=0;}gameflow;
 struct Player {bool isTutorial(){return false;}}player;Player*playerState=&player;
 struct Heap {int getTopUsed(){return 0;}}heap;
-struct System {bool mTogglePrint=false;bool resetPending(){return false;}Heap*getHeap(int){return &heap;}
+struct System {int clamp=-1;void setFrameClamp(int c){clamp=c;}bool mTogglePrint=false;bool resetPending(){return false;}Heap*getHeap(int){return &heap;}
  void resetHeap(int,int){}float getFrameTime(){return 1.0f/120.0f;}}systemState;System*gsys=&systemState;
 struct Controller {int reads=0;unsigned mCurrentInput=0,mPrevInput=0,mInputPressed=0,mInputReleased=0,mInputDoublePressed=0;
  float mMainStickX=0,mMainStickY=0,mSubStickX=0,mSubStickY=0;void update(){++reads;}unsigned keyClick(unsigned key){return mInputPressed&key;}};
 Controller*sP1Controller=nullptr,*sP2Controller=nullptr;unsigned sP1InputPressedRaw=0;
-bool pc_coop_active(){return true;}bool pc_tick_profiler_enabled(){return false;}bool pc_settings_get_infinite_day(){return false;}
+bool coop=true;bool pc_coop_active(){return coop;}bool pc_tick_profiler_enabled(){return false;}bool pc_settings_get_infinite_day(){return false;}
 void pc_tick_profiler_record(int,double){}void pc_settings_note_gameplay_frame(){++gameplayNotes;}
 void pcDiscordNoteGameplay(){}void pcWorkClockUpdate(Clock&,bool){++visualClocks;}void pcVisualClockUpdate(Clock&,bool){++visualClocks;}
+int fpsMode=0,rateWrites=0;double highRate=0;bool vsyncLock=false;
+int pc_settings_get_fps_mode(){return fpsMode;}
+bool pc_vs_active(){return false;}
+double pc_window_get_refresh_rate(){return 90;}
+void pc_frame_set_high_rate(double hz){highRate=hz;++rateWrites;}
+void pc_frame_set_vsync_lock(bool on){vsyncLock=on;}
+'''+block(game,'static void pcApplyGameplayRate(bool entering)')+r'''
 struct Hud {int updates=0;void update(){++updates;}};
 struct GameCoreSection {Hud hud[2];Hud*mDrawGameInfo=&hud[0],*mDrawGameInfo2=&hud[1];int setups=0;
  void pcUpdateCoopHeldView(){++heldViews;}void finalSetup(){++setups;}void updateAI(){++aiUpdates;}}core;
@@ -158,6 +165,19 @@ int main(){
  check(n.recentered==0&&n.rotated==0&&recordedRotation==0&&attached.mSRT.t==9,"held camera/replay/attachment cannot write authoritative cursor, input log or replica position");
  advance=true;camera.detMode=false;camera.recenter(control);camera.rotate(1);camera.detMode=true;camera.rotate(1);attached.refreshPosition();
  check(n.recentered==1&&n.rotated==1&&recordedRotation==1&&attached.mSRT.t==3,"normal authoritative camera and mouth attachment behavior retained");
+ pcApplyGameplayRate(true);
+ check(gsys->clamp==2,"fresh 30 FPS gameplay");
+ fpsMode=1;pcApplyGameplayRate(false);check(gsys->clamp==2,"no live multiplayer rate change");
+ coop=false;gameflow.movie.mIsActive=true;pcApplyGameplayRate(false);
+ check(gsys->clamp==2,"movie defers the new mode");
+ gameflow.movie.mIsActive=false;pcApplyGameplayRate(false);
+ check(gsys->clamp==1,"60 FPS without reloading");
+ fpsMode=2;pcApplyGameplayRate(false);check(gsys->clamp==0&&highRate==120&&!vsyncLock,"120 FPS");
+ fpsMode=3;pcApplyGameplayRate(false);check(gsys->clamp==0&&highRate==90&&vsyncLock,"monitor uses actual refresh");
+ vsyncLock=false;int writes=rateWrites;pcApplyGameplayRate(false);
+ check(!vsyncLock&&writes==rateWrites,"unchanged mode preserves scheduler fallback");
+ pcApplyGameplayRate(true);check(vsyncLock,"new gameplay always initializes scheduler");
+ fpsMode=0;pcApplyGameplayRate(false);check(gsys->clamp==2&&!vsyncLock,"back to 30 FPS");
  if(!failures)std::puts("PASS actual gameplay update/draw/frame authority guards, held controls and mode/message barriers; native runtime still unverified");
  return failures?1:0;
 }

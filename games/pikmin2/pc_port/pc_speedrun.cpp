@@ -1,4 +1,5 @@
 #include "pc_speedrun.h"
+#include "pc_host_alloc.h"
 #include "pc_livesplit.h"
 #include "pc_window.h"
 #include "settings/pc_settings_p2d.h"
@@ -442,7 +443,13 @@ bool envFlag(const char* name)
 
 int category() { return pc_speedrun_category(); }
 
-std::string recordsPath() { return pc_card_speedrun_dir() + "/" + kCategories[category()].records; }
+// The timer can save on game-owned threads. Keep path strings on the
+// process heap so libc++ can safely grow them across the guest boundary.
+std::string recordsPath()
+{
+    const PcNativeHostAllocScope host;
+    return pc_card_speedrun_dir() + "/" + kCategories[category()].records;
+}
 
 void saveRecords()
 {
@@ -706,6 +713,7 @@ bool pbDaySegment(int day, u64* out)
 
 std::string practicePath(int day)
 {
+    const PcNativeHostAllocScope host;
     return pc_card_speedrun_dir() + "/practice/" + kCategories[category()].slug + "/day" + std::to_string(day);
 }
 
@@ -941,6 +949,7 @@ int pc_speedrun_wants_practice_point(void) { return sActive && sRunning && !sPra
 
 void pc_speedrun_practice_point_save(int day, const void* data, int size)
 {
+    const PcNativeHostAllocScope host;
     if (day < 2 || day > kMaxDays || !data || size <= 0) return;
     // save/speedrun ya existe (pc_card_speedrun_dir); faltan practice/<categoría>.
     const std::string practice = pc_card_speedrun_dir() + "/practice";
@@ -1178,6 +1187,7 @@ void pc_speedrun_reset_records(void)
 
 int pc_speedrun_export_lss(char* outName, int n)
 {
+    const PcNativeHostAllocScope host;
     loadRecords();
     if (!sRec.hasPb || sRec.pbCount == 0) return 0;
     const Category& cat = kCategories[category()];

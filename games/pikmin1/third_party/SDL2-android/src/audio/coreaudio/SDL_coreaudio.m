@@ -523,6 +523,10 @@ static BOOL update_audio_session(_THIS, SDL_bool open, SDL_bool allow_playandrec
 #endif
 
 /* The AudioQueue callback */
+#if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
+extern int NectarUIKitAudioInactive(void);
+#endif
+
 static void outputCallback(void *inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer)
 {
     SDL_AudioDevice *this = (SDL_AudioDevice *)inUserData;
@@ -598,6 +602,14 @@ static void outputCallback(void *inUserData, AudioQueueRef inAQ, AudioQueueBuffe
         }
     }
 
+#if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
+    /* Open Nectar: LiveContainer may keep the process running after Home.
+       Drain normally so producers cannot stall or replay a backlog on return.
+       Leave game pause, device pause and AVAudioSession interruption state alone. */
+    if (NectarUIKitAudioInactive()) {
+        SDL_memset(inBuffer->mAudioData, this->spec.silence, inBuffer->mAudioDataBytesCapacity);
+    }
+#endif
     AudioQueueEnqueueBuffer(this->hidden->audioQueue, inBuffer, 0, NULL);
 
     inBuffer->mAudioDataByteSize = inBuffer->mAudioDataBytesCapacity;

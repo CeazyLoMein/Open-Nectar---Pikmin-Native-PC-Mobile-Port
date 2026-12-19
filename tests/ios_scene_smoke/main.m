@@ -64,6 +64,7 @@ static void uncaughtException(NSException *exception)
     fflush(stderr);
     report();
 }
+extern int NectarUIKitAudioInactive(void);
 static int SDLCALL lifecycle(void *unused, SDL_Event *event)
 {
     switch (event->type) {
@@ -73,6 +74,10 @@ static int SDLCALL lifecycle(void *unused, SDL_Event *event)
     case SDL_APP_DIDENTERFOREGROUND: ++didForeground; break;
     default: return 1;
     }
+    if ((event->type == SDL_APP_WILLENTERBACKGROUND || event->type == SDL_APP_DIDENTERBACKGROUND)
+        && !NectarUIKitAudioInactive()) failure = @"Game audio still enabled in background";
+    if (event->type == SDL_APP_DIDENTERFOREGROUND && NectarUIKitAudioInactive())
+        failure = @"Game audio remained muted after activation";
     report(); // Synchronous record before iOS can suspend the process.
     return 1;
 }

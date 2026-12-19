@@ -2142,6 +2142,25 @@ ModeState* DayOverModeState::initialisePhaseFour()
 	return nullptr;
 }
 
+// The Display menu commits its choice on close. Keep the existing scheduler
+// and its VSync fallback intact until the mode changes or a new stage starts.
+static void pcApplyGameplayRate(bool entering)
+{
+	static int lastMode = -1;
+	const int mode = pc_settings_get_fps_mode();
+	if (!entering) {
+		if (mode == lastMode || gameflow.mMoviePlayer->mIsActive || pc_netplay_deterministic()
+		    || pc_coop_practice_active() || pc_coop_active() || pc_vs_active()) {
+			return;
+		}
+	}
+	const bool monitor = mode == 3;
+	pc_frame_set_high_rate(monitor ? pc_window_get_refresh_rate() : 120.0);
+	pc_frame_set_vsync_lock(monitor);
+	gsys->setFrameClamp(mode == 1 ? 1 : (mode == 2 || monitor ? 0 : 2));
+	lastMode = mode;
+}
+
 //////////////////////////////////////////////////////
 //////////////////// SETUP SECTION ///////////////////
 //////////////////////////////////////////////////////
@@ -2685,6 +2704,7 @@ public:
 				                : 0.0;
 				if (!gameflow.mPauseAll && !gameflow.mIsUIOverlayActive) {
 #if defined(PIKI_PC_PORT)
+					pcApplyGameplayRate(false);
 					pc_settings_note_gameplay_frame();
 					pcDiscordNoteGameplay();
 #endif
@@ -3447,20 +3467,7 @@ NewPikiGameSection::NewPikiGameSection()
 	flowCont.mIsDayEndSkipped   = FALSE;
 #endif
 
-	// Gameplay runs at 30 fps on the original hardware. The PC port can drive
-	// it at 60 (fpsMode=1) or 120 (fpsMode=2) with higher simulation rates.
-	// Default 30 fps; toggle in F1 menu and persisted in pikmin_settings.conf.
-	int fpsModeValue = pc_settings_get_fps_mode();
-	int frameClampValue = 2;  // Default to 30 fps (clamp=2)
-	if (fpsModeValue == 1) {
-		frameClampValue = 1;  // 60 fps
-	} else if (fpsModeValue == 2 || fpsModeValue == 3) {
-		frameClampValue = 0;  // high-rate ticks; 0 is a port-only value, the game never sets it
-	}
-	// fpsMode=3 ticks at the display's refresh rate instead of a fixed 120 Hz.
-	pc_frame_set_high_rate(fpsModeValue == 3 ? pc_window_get_refresh_rate() : 120.0);
-	pc_frame_set_vsync_lock(fpsModeValue == 3);
-	gsys->setFrameClamp(frameClampValue);
+	pcApplyGameplayRate(true);
 
 #if defined(WIN32) || defined(DEVELOP)
 	_nPrint = FALSE;

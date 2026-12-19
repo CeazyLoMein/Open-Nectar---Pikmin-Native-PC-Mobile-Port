@@ -1387,8 +1387,19 @@ struct PcHostAllocScope {
 	~PcHostAllocScope() { pc_host_alloc_set(mPrev); }
 };
 
+// Keep bad size/seek results out of the 32-bit DVD length field.
+static bool pc_dvd_measure(FILE* f, DVDFileInfo* fileInfo)
+{
+	const long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+	if (size < 0 || static_cast<unsigned long long>(size) > 0xffffffffULL || fseek(f, 0, SEEK_SET) != 0)
+		return false;
+	fileInfo->length = (u32)size;
+	return true;
+}
+
 BOOL DVDOpen(char* filename, DVDFileInfo* fileInfo)
 {
+	if (!filename || !fileInfo) return FALSE;
 	PcHostAllocScope hostAlloc;
 	std::string path = dvd_path(filename);
 	FILE* f          = fopen(path.c_str(), "rb");
@@ -1396,9 +1407,10 @@ BOOL DVDOpen(char* filename, DVDFileInfo* fileInfo)
 		printf("[PC Port] DVDOpen(\"%s\") failed (%s)\n", filename, path.c_str());
 		return FALSE;
 	}
-	fseek(f, 0, SEEK_END);
-	fileInfo->length = (u32)ftell(f);
-	fseek(f, 0, SEEK_SET);
+	if (!pc_dvd_measure(f, fileInfo)) {
+		fclose(f);
+		return FALSE;
+	}
 	{
 		std::lock_guard<std::mutex> lock(sDvdMutex);
 		fileInfo->startAddr = pc_dvd_start_addr(pc_dvd_entry_for(path));
@@ -1414,6 +1426,7 @@ BOOL DVDOpen(char* filename, DVDFileInfo* fileInfo)
 }
 BOOL DVDFastOpen(s32 entryNum, DVDFileInfo* fileInfo)
 {
+	if (!fileInfo) return FALSE;
 	PcHostAllocScope hostAlloc;
 	std::string path;
 	{
@@ -1425,10 +1438,11 @@ BOOL DVDFastOpen(s32 entryNum, DVDFileInfo* fileInfo)
 	FILE* f = fopen(path.c_str(), "rb");
 	if (!f)
 		return FALSE;
-	fseek(f, 0, SEEK_END);
-	fileInfo->length    = (u32)ftell(f);
+	if (!pc_dvd_measure(f, fileInfo)) {
+		fclose(f);
+		return FALSE;
+	}
 	fileInfo->startAddr = pc_dvd_start_addr(entryNum);
-	fseek(f, 0, SEEK_SET);
 	std::lock_guard<std::mutex> lock(sDvdMutex);
 	auto prev = sDvdFiles.find(fileInfo);
 	if (prev != sDvdFiles.end() && prev->second != f)
@@ -1452,9 +1466,12 @@ s32 DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32)
 	auto it = sDvdFiles.find(fileInfo);
 	if (it == sDvdFiles.end() || !it->second)
 		return -1;
+	if (!addr || length < 0 || offset < 0) return -1;
 	FILE* f = it->second;
-	fseek(f, offset, SEEK_SET);
-	s32 read_bytes = (s32)fread(addr, 1, (size_t)length, f);
+	clearerr(f);
+	if (fseek(f, offset, SEEK_SET) != 0) return -1;
+	const s32 read_bytes = (s32)fread(addr, 1, (size_t)length, f);
+	if (ferror(f) || (read_bytes < length && !feof(f))) return -1;
 	// Same as Open Nectar: GC DVD reads are rounded; pad short reads instead of
 	// returning a short count (JKRDvdRipper retries / asserts on failures).
 	if (read_bytes < length)

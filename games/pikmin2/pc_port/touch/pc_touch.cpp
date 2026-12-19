@@ -1,5 +1,5 @@
 #include "pc_touch.h"
-#if defined(NECTAR_IOS_LIVECONTAINER)
+#if PIKI_P2_HOST || defined(NECTAR_IOS_LIVECONTAINER)
 #include "../pc_host_alloc.h"
 #endif
 #include "../pc_mobile_layout.h"
@@ -1138,7 +1138,13 @@ void pc_touch_mark_inline_icon(char tag, float x, float y, float size)
 	// El texto se dibuja a veces dos veces (sombra + relleno): un solo icono.
 	for (const InlineIcon& other : sInlineIcons)
 		if (other.button == icon.button && std::fabs(other.cx - icon.cx) < icon.size * 0.5f && std::fabs(other.cy - icon.cy) < icon.size * 0.5f) return;
-	if (sInlineIcons.size() < 64) sInlineIcons.push_back(icon);
+	// These lists survive section transitions. Keep their storage off the section heap.
+	if (sInlineIcons.size() < 64) {
+#if PIKI_P2_HOST
+		const PcNativeHostAllocScope hostAlloc;
+#endif
+		sInlineIcons.push_back(icon);
+	}
 }
 
 static void push_help_icon(char tag, float cx, float cy, float diam, float alpha)
@@ -1154,6 +1160,9 @@ static void push_help_icon(char tag, float cx, float cy, float diam, float alpha
 	icon.cy = cy;
 	icon.diam = diam;
 	icon.alpha = alpha;
+#if PIKI_P2_HOST
+	const PcNativeHostAllocScope hostAlloc;
+#endif
 	sHelpIcons.push_back(icon);
 }
 
@@ -1266,6 +1275,9 @@ bool pc_touch_pane_rect(const void* pane, float* x0, float* y0, float* x1, float
 	if (!pane) return false;
 	TrackedPane* t = find_tracked(pane);
 	if (!t) {
+#if PIKI_P2_HOST
+		const PcNativeHostAllocScope hostAlloc;
+#endif
 		sTrackedPanes.push_back({ pane, 0, 0, 0, 0, -100, sTouchFrame });
 		return false;
 	}
@@ -1284,6 +1296,9 @@ bool pc_touch_pane_hit(const void* pane, float nx, float ny, float margin)
 	TrackedPane* t = find_tracked(pane);
 	if (!t) {
 		// Primera pregunta: aún no se sabe dónde está; se sabrá al dibujarlo.
+#if PIKI_P2_HOST
+		const PcNativeHostAllocScope hostAlloc;
+#endif
 		sTrackedPanes.push_back({ pane, 0, 0, 0, 0, -100, sTouchFrame });
 		return false;
 	}
@@ -1297,6 +1312,15 @@ bool pc_touch_pane_hit(const void* pane, float nx, float ny, float margin)
 }
 
 void pc_touch_init(void) { }
+// A call or Home swipe can consume the final finger-up event.
+void pc_touch_cancel_interrupted_input(void)
+{
+#if defined(__IPHONEOS__)
+    cancel_geometry_touches();
+    sColorTaps = 0;
+    sSettingsRequested = sLayoutRequested = false;
+#endif
+}
 
 // ── Dibujo ───────────────────────────────────────────────────────────────────
 void pc_touch_draw(void)

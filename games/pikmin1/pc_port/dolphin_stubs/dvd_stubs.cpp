@@ -36,6 +36,7 @@ void DVDInit() {
 
 BOOL DVDOpen(const char* filename, DVDFileInfo* fileInfo) {
     dvd_netplay_keepalive();
+    if (!filename || !fileInfo) return FALSE;
     std::string path = filename;
     if (path.length() > 0 && (path[0] == '/' || path[0] == '\\')) {
         path = path.substr(1);
@@ -48,9 +49,13 @@ BOOL DVDOpen(const char* filename, DVDFileInfo* fileInfo) {
         return FALSE;
     }
 
-    fseek(f, 0, SEEK_END);
-    fileInfo->length = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    long size = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    if (size < 0 || static_cast<unsigned long long>(size) > 0xffffffffULL || fseek(f, 0, SEEK_SET) != 0) {
+        printf("[PC Port] DVDOpen(\"%s\") -> FAILED to get size of %s\n", filename, path.c_str());
+        fclose(f);
+        return FALSE;
+    }
+    fileInfo->length = (u32)size;
     fileInfo->startAddr = 0;
     
     sOpenFiles[fileInfo] = f;
@@ -71,9 +76,12 @@ s32 DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 p
     auto it = sOpenFiles.find(fileInfo);
     if (it == sOpenFiles.end()) return -1;
     
+    if (!addr || length < 0 || offset < 0) return -1;
     FILE* f = it->second;
-    fseek(f, offset, SEEK_SET);
-    s32 read_bytes = fread(addr, 1, length, f);
+    clearerr(f);
+    if (fseek(f, offset, SEEK_SET) != 0) return -1;
+    const s32 read_bytes = (s32)fread(addr, 1, (size_t)length, f);
+    if (ferror(f) || (read_bytes < length && !feof(f))) return -1;
 
     // GameCube DVD reads are rounded to cache-line boundaries. Bytes beyond the
     // logical end of a file are returned as padding, not as a short read.
@@ -140,6 +148,7 @@ BOOL DVDCloseDir(DVDDir* dir)  { (void)dir; return TRUE; }
 BOOL DVDGetCurrentDir(char* path, u32 maxLength) { (void)path; (void)maxLength; return FALSE; }
 BOOL DVDChangeDir(const char* dirName) { (void)dirName; return FALSE; }
 s32  DVDConvertPathToEntrynum(const char* path) {
+    if (!path) return -1;
     std::string s_path = path;
     sFastOpenPaths.push_back(s_path);
     return sFastOpenPaths.size() - 1;

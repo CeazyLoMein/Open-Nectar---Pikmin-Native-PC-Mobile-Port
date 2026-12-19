@@ -4,6 +4,8 @@
 #include "CollInfo.h"
 #ifdef PIKI_PC_PORT
 #include <cstdint>
+#include "Game/Piki.h"
+static_assert(MAX_STICKERS >= MAX_PIKI_COUNT + 10, "Stickers must hold the full field and ten spare entries");
 #endif
 
 static const char className[] = "creatureStick";
@@ -14,7 +16,7 @@ int Stickers::numBuffer     = 0;
 bool Stickers::mutex        = false;
 Creature** Stickers::buffer = nullptr;
 
-int Stickers::maxBuffer = 110;
+int Stickers::maxBuffer = MAX_STICKERS;
 
 /**
  * @note Address: 0x8019EE94

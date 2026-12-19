@@ -1235,6 +1235,13 @@ void pc_window_poll_events(PADStatus* pad) {
                     event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
                     sMouseCursorDeltaX = 0.0f;
                     sMouseCursorDeltaY = 0.0f;
+#if defined(__IPHONEOS__) && PIKI_PC_TOUCH
+                    if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                        pc_touch_cancel_interrupted_input();
+                        sTouchZoomDelta = 0.0f;
+                        sTouchCameraDrag = sCameraPitchDrag = 0.0f;
+                    }
+#endif
                     sRecallInput.cancel();
                     // Windows co-op observes the final foreground game/window family
                     // in its pump; individual queued SDL focus events are stale

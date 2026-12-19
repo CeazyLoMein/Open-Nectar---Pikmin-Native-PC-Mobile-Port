@@ -38,6 +38,10 @@ assert '#else\n        [notificationCenter addObserver:self selector:@selector(a
 checks+=3
 audio=(r/'games/pikmin1/third_party/SDL2-android/src/audio/coreaudio/SDL_coreaudio.m').read_text(encoding='utf-8')
 assert 'name:UISceneDidActivateNotification' in audio and 'name:UISceneWillEnterForegroundNotification' in audio
+output=audio[audio.index('static void outputCallback('):audio.index('static void inputCallback(')]
+assert output.index('if (NectarUIKitAudioInactive())') < output.index('AudioQueueEnqueueBuffer(')
+assert 'SDL_memset(inBuffer->mAudioData, this->spec.silence' in output.split('if (NectarUIKitAudioInactive())')[1]
+checks+=2
 hid=(r/'games/pikmin1/third_party/SDL2-android/src/hidapi/ios/hid.m').read_text(encoding='utf-8')
 assert 'name:UISceneWillDeactivateNotification' in hid and 'name:UISceneDidActivateNotification' in hid
 checks+=2

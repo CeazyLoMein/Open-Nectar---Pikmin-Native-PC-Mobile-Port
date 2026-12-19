@@ -55,7 +55,8 @@ using GestureFinger=Finger;using SwipeFinger=Finger;
 struct Group {bool dragging=false;}sGroupDrag;
 float sPinchDistance=-1;bool sGameMenuTapPending=false;
 u16 sQueuedGameButtons=0,sPreviousMenuButtons=0,sSwipeButtons=0;
-int sSwipeHoldFrames=0,sColorTapFinger=-1;
+int sSwipeHoldFrames=0,sColorTapFinger=-1,sColorTaps=0,sRecallRequestFrames=0;
+bool sSettingsRequested=false,sLayoutRequested=false;
 struct Tool {float cx=0,cy=0,r=0;}sTools[TOOL_COUNT];
 PcMobileFrame sSafeFrame {0,0,1,1,1};
 bool sLayoutLoaded=false;
@@ -67,7 +68,7 @@ void pc_gfx_get_drawable_size(int* w,int* h){*w=drawableW;*h=drawableH;}
  cpp+='constexpr const char* kLayoutFilename="ios-display-fixture-'+game+'.conf";\n'
  for sig in ['bool button_editable(int i)','void layout_defaults()','void layout_save()','void layout_load()']:
   cpp+=fn(touch,sig)+'\n'
- for sig in ['void cancel_geometry_touches()','void layout(int w, int h)','void layout_place(int i, float px, float py)']:
+ for sig in ['void cancel_geometry_touches()','void pc_touch_cancel_interrupted_input(void)','void layout(int w, int h)','void layout_place(int i, float px, float py)']:
   cpp+=fn(touch,sig)+'\n'
  # Import live renderer size queries so resize-before-begin_frame is tested too.
  gfx=(port/'gl/pc_gfx.cpp').read_text(encoding='utf-8')
@@ -83,6 +84,11 @@ void pc_gfx_get_drawable_size(int* w,int* h){*w=drawableW;*h=drawableH;}
 void run(){
  std::remove(kLayoutFilename); // own fixture file, including interrupted prior runs
  (void)kStickDead; (void)kLayerAlpha;
+ sRightGesture[1].finger=10;sPinchDistance=40;sStick.finger=2;sButtons[BTN_THROW].tapLatch=true;
+ sSettingsRequested=sLayoutRequested=true;sColorTaps=1;
+ pc_touch_cancel_interrupted_input();
+ CHECK(sRightGesture[1].finger==-1&&sPinchDistance<0&&sStick.finger==-1&&!sButtons[BTN_THROW].tapLatch);
+ CHECK(!sSettingsRequested&&!sLayoutRequested&&sColorTaps==0&&sRecallRequestFrames==0);
  for(int i=0;i<BTN_COUNT;++i)sLayout[i]={kButtons[i].cx,kButtons[i].cy,kButtons[i].fromRight,1};
  for(auto size: {std::pair<int,int>{2796,1290},{2670,1878},{2034,1398},{1920,1080},{1136,640},{600,600}}){
   for(int rotation=0;rotation<2;++rotation){

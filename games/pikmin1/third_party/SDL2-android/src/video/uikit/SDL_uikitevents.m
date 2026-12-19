@@ -33,6 +33,7 @@
 #import <Foundation/Foundation.h>
 #if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
 #import "SDL_uikitappdelegate.h"
+#include "SDL_atomic.h"
 #endif
 
 #if (__IPHONE_OS_VERSION_MAX_ALLOWED >= 140000) || (__APPLETV_OS_VERSION_MAX_ALLOWED >= 140000) || (__MAC_OS_VERSION_MAX_ALLOWED > 1500000)
@@ -43,6 +44,17 @@
 #endif
 
 static BOOL UIKit_EventPumpEnabled = YES;
+
+#if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
+/* Open Nectar: shared by all playback devices, including queues opened while
+   inactive. Only the UIKit thread writes it. The audio thread never calls UIKit. */
+static SDL_atomic_t nectarAudioInactive;
+int NectarUIKitAudioInactive(void);
+int NectarUIKitAudioInactive(void)
+{
+    return SDL_AtomicGet(&nectarAudioInactive);
+}
+#endif
 
 
 @interface SDL_LifecycleObserver : NSObject
@@ -57,6 +69,13 @@ static BOOL UIKit_EventPumpEnabled = YES;
     if (UIKit_EventPumpEnabled && !self.isObservingNotifications) {
         self.isObservingNotifications = YES;
 #if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
+        /* Host apps can forward application notifications independently of the
+           guest scene. These observers only control sound, never SDL events. */
+        for (NSNotificationName name in @[UIApplicationWillResignActiveNotification,
+                                          UIApplicationDidEnterBackgroundNotification,
+                                          UIApplicationDidBecomeActiveNotification]) {
+            [notificationCenter addObserver:self selector:@selector(nectarApplicationAudio:) name:name object:nil];
+        }
         /* Open Nectar: one scene delivers each SDL lifecycle transition once. */
         for (NSNotificationName name in @[UISceneDidActivateNotification, UISceneWillDeactivateNotification,
                                           UISceneDidEnterBackgroundNotification, UISceneWillEnterForegroundNotification]) {
@@ -80,10 +99,27 @@ static BOOL UIKit_EventPumpEnabled = YES;
 }
 
 #if defined(NECTAR_IOS_SCENES) && !TARGET_OS_TV
+- (void)nectarApplicationAudio:(NSNotification *)notification
+{
+    if ([notification.name isEqualToString:UIApplicationDidBecomeActiveNotification]) {
+        SDLUIKitDelegate *app = [SDLUIKitDelegate sharedAppDelegate];
+        if (app.nectarWindowScene && app.nectarWindowScene.activationState == UISceneActivationStateForegroundActive)
+            SDL_AtomicSet(&nectarAudioInactive, 0);
+    } else {
+        SDL_AtomicSet(&nectarAudioInactive, 1);
+    }
+}
+
 - (void)nectarSceneLifecycle:(NSNotification *)notification
 {
     SDLUIKitDelegate *app = [SDLUIKitDelegate sharedAppDelegate];
     if (notification.object != app.nectarWindowScene) return;
+    /* Foreground entry can precede activation, especially during a call. */
+    if ([notification.name isEqualToString:UISceneDidActivateNotification])
+        SDL_AtomicSet(&nectarAudioInactive, 0);
+    else if ([notification.name isEqualToString:UISceneWillDeactivateNotification] ||
+             [notification.name isEqualToString:UISceneDidEnterBackgroundNotification])
+        SDL_AtomicSet(&nectarAudioInactive, 1);
     if ([notification.name isEqualToString:UISceneDidActivateNotification]) [self applicationDidBecomeActive];
     else if ([notification.name isEqualToString:UISceneWillDeactivateNotification]) [self applicationWillResignActive];
     else if ([notification.name isEqualToString:UISceneDidEnterBackgroundNotification]) [self applicationDidEnterBackground];
