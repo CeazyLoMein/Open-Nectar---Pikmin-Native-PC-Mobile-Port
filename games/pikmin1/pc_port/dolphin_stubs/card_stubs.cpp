@@ -26,6 +26,9 @@
 #include <unistd.h>
 #endif
 
+#if defined(NECTAR_IOS_CARD_GUARD)
+#include "nectar_card_guard.h"
+#endif
 namespace fs = std::filesystem;
 
 namespace {
@@ -215,7 +218,7 @@ std::vector<std::string> entries(s32 channel)
 	std::error_code error;
 	for (const auto& entry : fs::directory_iterator(root(channel), error)) {
 		const std::string name = entry.path().filename().string();
-		if (entry.is_regular_file() && name.rfind(".meta_", 0) != 0) result.push_back(name);
+		if (entry.is_regular_file() && name.rfind(".meta_", 0) != 0 && name.rfind(".tmp_", 0) != 0) result.push_back(name);
 	}
 	std::sort(result.begin(), result.end());
 	if (result.size() > CARD_MAX_FILE) result.resize(CARD_MAX_FILE);
@@ -599,6 +602,11 @@ s32 CARDRead(CARDFileInfo* info, void* address, s32 length, s32 offset)
 	std::ifstream input(dataPath(info->chan, name), std::ios::binary);
 	input.seekg(offset);
 	if (!input.read(static_cast<char*>(address), length)) return finish(info->chan, CARD_RESULT_IOERROR);
+#if defined(NECTAR_IOS_CARD_GUARD)
+	if (length > 0 && info->chan == 0 && name == "Pikmin dataFile" && !sPracticeCard.load(std::memory_order_acquire)
+	    && root(0) == saveRoot() / "card0")
+		nectar_card::onRead(dataPath(0, name), 155648);
+#endif
 	info->offset = offset + length; sTransferred[info->chan] = length;
 #if NECTAR_P1_SOLO_TEST
     pc_solo_test::record("card_read_channel_offset_bytes", info->chan, offset, length);
@@ -615,12 +623,17 @@ s32 CARDWrite(CARDFileInfo* info, void* address, s32 length, s32 offset)
 	cardtrace("CARDWrite", info ? info->fileNo : -1);
 	std::string name;
 	if (!address || length < 0 || offset < 0 || !resolve(info, name)) return finish(info ? info->chan : 0, CARD_RESULT_NOFILE);
+#if defined(NECTAR_IOS_CARD_GUARD)
+	if (!nectar_card::write(dataPath(info->chan, name), address, length, offset))
+		return finish(info->chan, CARD_RESULT_IOERROR);
+#else
 	std::fstream output(dataPath(info->chan, name), std::ios::binary | std::ios::in | std::ios::out);
 	output.seekp(offset);
 	if (!output.write(static_cast<const char*>(address), length)) return finish(info->chan, CARD_RESULT_IOERROR);
 	output.flush();
 #if NECTAR_P1_SOLO_TEST
     if (output) pc_solo_test::record("card_write_flushed_channel_offset_bytes", info->chan, offset, length);
+#endif
 #endif
 	info->offset = offset + length; info->length = std::max(info->length, info->offset); sTransferred[info->chan] = length;
 	CARDStat stat = loadStat(info->chan, name); stat.length = info->length; stat.time = cardTimeNow(); saveStat(info->chan, name, stat);

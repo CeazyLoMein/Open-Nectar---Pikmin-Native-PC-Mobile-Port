@@ -22,6 +22,9 @@
 #include <unistd.h>
 #endif
 
+#if defined(NECTAR_IOS_CARD_GUARD)
+#include "nectar_card_guard.h"
+#endif
 namespace fs = std::filesystem;
 
 namespace {
@@ -425,6 +428,11 @@ s32 CARDRead(CARDFileInfo* info, void* address, s32 length, s32 offset)
 	std::ifstream input(dataPath(info->chan, name), std::ios::binary);
 	input.seekg(offset);
 	if (!input.read(static_cast<char*>(address), length)) return finish(info->chan, CARD_RESULT_IOERROR);
+#if defined(NECTAR_IOS_CARD_GUARD)
+	if (length > 0 && info->chan == 0 && name == "Pikmin2_SaveData"
+	    && root(0) == saveRoot() / "card0")
+		nectar_card::onRead(dataPath(0, name), 221184);
+#endif
 	info->offset = offset + length; sTransferred[info->chan] = length;
 	return finish(info->chan, CARD_RESULT_READY);
 }
@@ -435,6 +443,10 @@ s32 CARDWrite(CARDFileInfo* info, void* address, s32 length, s32 offset)
 { CardHostAllocScope hostAlloc; cardtrace("CARDWrite", info ? info->fileNo : -1);
 	std::string name;
 	if (!address || length < 0 || offset < 0 || !resolve(info, name)) return finish(info ? info->chan : 0, CARD_RESULT_NOFILE);
+#if defined(NECTAR_IOS_CARD_GUARD)
+	if (!nectar_card::write(dataPath(info->chan, name), address, length, offset))
+		return finish(info->chan, CARD_RESULT_IOERROR);
+#else
 	// Copy, patch, rename: a crash or a window close in the middle of a save
 	// must leave either the old file or the new one, never a torn mix (the
 	// game's checksum would then reject the whole card). Save files are a few
@@ -466,6 +478,7 @@ s32 CARDWrite(CARDFileInfo* info, void* address, s32 length, s32 offset)
 			return finish(info->chan, CARD_RESULT_IOERROR);
 		}
 	}
+#endif
 	info->offset = offset + length; info->length = std::max(info->length, info->offset); sTransferred[info->chan] = length;
 	CARDStat stat = loadStat(info->chan, name); stat.length = info->length; stat.time = cardTimeNow(); saveStat(info->chan, name, stat);
 	return finish(info->chan, CARD_RESULT_READY);

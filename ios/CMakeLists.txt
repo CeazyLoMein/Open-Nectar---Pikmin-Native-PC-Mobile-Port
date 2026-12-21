@@ -116,6 +116,8 @@ elseif(NECTAR_IOS_GAME STREQUAL "pikmin2")
     target_link_libraries(${NECTAR_GAME_TARGET} PRIVATE "-framework UniformTypeIdentifiers")
 endif()
 
+target_compile_definitions(${NECTAR_GAME_TARGET} PRIVATE NECTAR_IOS_CARD_GUARD=1)
+
 option(NECTAR_IOS_LIVECONTAINER "Use compatible allocator boundaries for LiveContainer guests" OFF)
 if(NECTAR_IOS_LIVECONTAINER)
     if(NECTAR_IOS_GAME STREQUAL "pikmin1")
