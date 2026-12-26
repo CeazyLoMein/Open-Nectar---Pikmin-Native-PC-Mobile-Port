@@ -1,0 +1,117 @@
+name: iOS Mac assignment recovery
+run-name: iOS Mac assignment recovery for ${{ github.sha }}
+
+# A Mac job cancelled by the hosting service can skip every dependent
+# job, even an always() inspector. Observe the push independently.
+on:
+  push:
+    branches: [ios-experimental]
+
+permissions: {}
+jobs:
+  check-assignment:
+    if: >-
+      github.run_attempt == 1 && github.event.repository.private == false &&
+      (contains(github.event.head_commit.message, '[ios-build]') ||
+       contains(github.event.head_commit.message, '[ios-watch-previous]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      # No checkout, external actions or user-supplied code with this token.
+      - name: Retry only a confirmed unassigned Mac job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ contains(github.event.head_commit.message, '[ios-build]') && github.sha || github.event.before }}
+        shell: python
+        run: |
+          import json, os, re, time, urllib.request
+
+          branch = 'ios-experimental'
+          workflow = 'ios-native-experimental.yml'
+          target = os.environ['TARGET_SHA']
+          api = os.environ['GITHUB_API_URL'] + '/repos/' + os.environ['GITHUB_REPOSITORY']
+
+          def request(path, method='GET'):
+              headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                         'Accept': 'application/vnd.github+json', 'Cache-Control': 'no-cache'}
+              req = urllib.request.Request(api + path, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  if method == 'POST':
+                      if response.status != 201:
+                          raise RuntimeError('GitHub did not confirm the retry')
+                      return
+                  return json.load(response)
+
+          def eligible(run, jobs):
+              if run['status'] != 'completed' or run['conclusion'] != 'failure':
+                  return False
+              failed = [j for j in jobs if j['conclusion'] not in ('success', 'skipped')]
+              if len(failed) != 1:
+                  return False
+              job = failed[0]
+              if (job['name'] not in ('scene-startup', 'build') or
+                  job['conclusion'] not in ('cancelled', 'failure') or
+                  job.get('runner_id') or job.get('runner_name') or job.get('steps') or
+                  job['run_attempt'] != run['run_attempt'] or job['run_id'] != run['id'] or
+                  job['head_sha'] != target or job['labels'] not in (['macos-26'], ['xcode-27'])):
+                  return False
+              notes = request(f"/check-runs/{job['id']}/annotations")
+              return any('job was not acquired by Runner of type hosted' in
+                         (note.get('message') or '') for note in notes)
+
+          def watch():
+              if not re.fullmatch('[0-9a-f]{40}', target):
+                  raise ValueError('Invalid commit')
+              start = time.monotonic()
+              lookup = f'/actions/workflows/{workflow}/runs?branch={branch}&event=push&head_sha={target}'
+              for _ in range(12):
+                  matches = request(lookup)['workflow_runs']
+                  if matches:
+                      break
+                  time.sleep(10)
+              if len(matches) != 1:
+                  raise RuntimeError('Expected one matching iOS push')
+              run_id = matches[0]['id']
+              path = f'/actions/runs/{run_id}'
+              print('Inspecting', matches[0]['html_url'], flush=True)
+              retries, last_sent = 0, 0
+              while time.monotonic() - start < 95*60:
+                  run = request(path)
+                  if (run['id'] != run_id or run['head_sha'] != target or
+                      run['head_branch'] != branch or run['event'] != 'push' or
+                      run['path'] != '.github/workflows/' + workflow):
+                      raise RuntimeError('Unexpected run identity')
+                  attempt = run['run_attempt']
+                  if attempt <= last_sent:
+                      time.sleep(30)
+                      continue
+                  jobs = request(f'{path}/attempts/{attempt}/jobs')['jobs']
+                  if any(j['name'] == 'build' and (j.get('runner_id') or j.get('steps')) for j in jobs):
+                      return 'Build Mac assigned. See the native workflow for compile results.'
+                  if run['status'] != 'completed':
+                      time.sleep(60)
+                      continue
+                  if not eligible(run, jobs):
+                      return 'No confirmed Mac assignment failure. No action.'
+                  if retries >= 2:
+                      raise RuntimeError('Mac unavailable after two automatic retries')
+                  time.sleep(45 * (retries + 1))
+                  # Stop on a newer push or a manual rerun. Never retry a POST
+                  # after an ambiguous network failure.
+                  if request('/git/ref/heads/' + branch)['object']['sha'] != os.environ['GITHUB_SHA']:
+                      return 'Branch advanced. Leaving the earlier run alone.'
+                  current = request(path)
+                  if current['run_attempt'] != attempt or current['status'] != 'completed' or current['conclusion'] != 'failure':
+                      return 'Run changed while backing off.'
+                  request(path + '/rerun-failed-jobs', 'POST')
+                  last_sent = attempt
+                  retries += 1
+                  print('Requested failed jobs only after attempt', attempt, flush=True)
+              return 'Observation window ended. See the native workflow.'
+
+          if __name__ == '__main__':
+              print(watch())

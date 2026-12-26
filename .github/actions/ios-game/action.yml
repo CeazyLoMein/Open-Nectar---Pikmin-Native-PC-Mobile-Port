@@ -500,7 +500,9 @@ runs:
       run: |
         dest="$RUNNER_TEMP/nectar-results-$GAME"
         mkdir -p "$dest"
-        for item in ios-build.log ios-build-errors.md "Nectar-$GAME-unsigned.ipa" "nectar-$GAME-compiled-app.tar.gz"; do
+        executable="Nectar-$GAME"
+        if [[ "$GAME" == pikmin1 && "$IOS_VARIANT" == solo-test ]]; then executable=Nectar-pikmin1-solo-test; fi
+        for item in ios-build.log ios-build-errors.md "${executable}-unsigned.ipa" "nectar-$GAME-compiled-app.tar.gz"; do
           if [[ -f "$item" ]]; then mv "$item" "$dest/"; fi
         done
         if [[ "$GAME" == pikmin1 ]]; then

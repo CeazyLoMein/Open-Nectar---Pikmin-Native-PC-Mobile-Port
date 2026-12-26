@@ -20,10 +20,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    env: &scene_env
+    env:
       DEVELOPER_DIR: ${{ contains(github.event.head_commit.message, '[ios-livecontainer]') && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_27.1.app/Contents/Developer' }}
       SCENE_RUNTIME_MAJOR: ${{ contains(github.event.head_commit.message, '[ios-livecontainer]') && '26' || '27' }}
-    steps: &scene_steps
+    steps:
       - uses: actions/checkout@v4
       - name: Check shared scene startup contract and diagnostic runner
         run: |
@@ -53,60 +53,17 @@ jobs:
             ios-scene-build.log
             scene-startup-results/
           if-no-files-found: warn
-  scene-startup-capacity:
-    needs: scene-startup
-    if: always() && (needs.scene-startup.result == 'cancelled' || needs.scene-startup.result == 'failure')
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: read
-      checks: read
-    outputs:
-      retry: ${{ steps.inspect.outputs.retry }}
-    env:
-      TARGET: scene-startup
-    steps: &capacity_steps
-      - id: inspect
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: python
-        run: |
-          import json, os, urllib.request
-          env = os.environ
-          def get(endpoint):
-              url = env['GITHUB_API_URL'] + '/repos/' + env['GITHUB_REPOSITORY'] + endpoint
-              req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + env['GH_TOKEN']})
-              with urllib.request.urlopen(req, timeout=20) as response:
-                  return json.load(response)
-          jobs = get(f"/actions/runs/{env['GITHUB_RUN_ID']}/attempts/{env['GITHUB_RUN_ATTEMPT']}/jobs")['jobs']
-          for job in jobs:
-              if job['name'] != env['TARGET'] or job.get('steps') or job['conclusion'] not in ('cancelled', 'failure'):
-                  continue
-              notes = get(f"/check-runs/{job['id']}/annotations")
-              if any('job was not acquired by Runner of type hosted' in (note.get('message') or '') for note in notes):
-                  with open(env['GITHUB_OUTPUT'], 'a') as out:
-                      print('retry=true', file=out)
-                  break
-  scene-startup-retry:
-    needs: scene-startup-capacity
-    if: always() && needs.scene-startup-capacity.outputs.retry == 'true'
-    runs-on: ${{ contains(github.event.head_commit.message, '[ios-livecontainer]') && 'macos-26' || 'xcode-27' }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env: *scene_env
-    steps: *scene_steps
+  # Capacity checks live in ios-capacity.yml, outside this job graph.
   build:
-    needs: [scene-startup, scene-startup-retry]
-    if: always() && (needs.scene-startup.result == 'success' || needs.scene-startup-retry.result == 'success')
+    needs: scene-startup
     runs-on: xcode-27
     timeout-minutes: 250
     permissions:
       contents: read
-    env: &game_env
+    env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       IOS_LIVECONTAINER: ${{ contains(github.event.head_commit.message, '[ios-livecontainer]') && 'ON' || 'OFF' }}
-    steps: &game_steps
+    steps:
       - uses: actions/checkout@v4
       - name: Build and upload P2
         id: p2
@@ -133,28 +90,7 @@ jobs:
           P2: ${{ steps.p2.outcome }}
         run: |
           echo "P1 $P1 / P2 $P2" | tee -a "$GITHUB_STEP_SUMMARY"
+          set -e
           [[ "$P1" == success || "$P1" == skipped ]]
           [[ "$P2" == success || "$P2" == skipped ]]
           [[ "$P1" == success || "$P2" == success ]]
-  build-capacity:
-    needs: build
-    if: always() && (needs.build.result == 'cancelled' || needs.build.result == 'failure')
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: read
-      checks: read
-    outputs:
-      retry: ${{ steps.inspect.outputs.retry }}
-    env:
-      TARGET: build
-    steps: *capacity_steps
-  build-retry:
-    needs: build-capacity
-    if: always() && needs.build-capacity.outputs.retry == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 250
-    permissions:
-      contents: read
-    env: *game_env
-    steps: *game_steps
