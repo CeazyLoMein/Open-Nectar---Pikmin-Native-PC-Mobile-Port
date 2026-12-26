@@ -1,0 +1,51 @@
+# Manual only. Standard unsigned builds for the existing LiveContainer installs.
+workflows:
+  ios-livecontainer:
+    name: P1 + P2 LiveContainer
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    inputs:
+      games:
+        description: Build both games or retry just one
+        type: choice
+        default: both
+        options: [both, pikmin1, pikmin2]
+    environment:
+      xcode: "27.1"
+    cache:
+      cache_paths:
+        - ~/.cache/open-nectar/netplay-deps/install/ios-arm64
+        - ~/.cache/open-nectar/netplay-deps/install/ios-simulator-arm64
+    scripts:
+      - name: Check Mac tools and prepare workflow reader
+        script: |
+          set -eo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          git rev-parse HEAD
+          python3 -m venv "$CM_BUILD_DIR/.cm-tools"
+          .cm-tools/bin/python -m pip install --disable-pip-version-check --only-binary=:all: PyYAML==6.0.5
+          if ! command -v cmake >/dev/null; then
+            .cm-tools/bin/python -m pip install --disable-pip-version-check --only-binary=:all: cmake==3.31.6
+          fi
+          export PATH="$CM_BUILD_DIR/.cm-tools/bin:$PATH"
+          cmake --version
+          python scripts/codemagic_ios.py check
+      - name: Test iPhone startup and background resume
+        script: |
+          export PATH="$CM_BUILD_DIR/.cm-tools/bin:$PATH"
+          python scripts/codemagic_ios.py scene
+      - name: Compile, test and package selected games
+        script: |
+          export PATH="$CM_BUILD_DIR/.cm-tools/bin:$PATH"
+          python scripts/codemagic_ios.py build '${{ inputs.games }}'
+    artifacts:
+      - cm-results/*/*.ipa
+      - cm-results/*/*-compiled-app.tar.gz
+      - cm-results/*/*.log
+      - cm-results/*/*.md
+      - cm-results/*/*-results/**
+      - cm-results/*/steps.txt
+      - ios-scene-build.log
+      - scene-startup-results/**
